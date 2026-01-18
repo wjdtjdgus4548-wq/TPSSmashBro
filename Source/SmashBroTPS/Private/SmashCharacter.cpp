@@ -9,6 +9,8 @@
 #include "InputAction.h"
 #include "InputCoreTypes.h"
 #include "Kismet/KismetMathLibrary.h"
+#include "Item/SmashItem.h"
+#include "Item/SmashItemSpawner.h"
 
 ASmashCharacter::ASmashCharacter()
 {
@@ -196,6 +198,7 @@ void ASmashCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 			EIC->BindAction(IA_Fire, ETriggerEvent::Completed, this, &ASmashCharacter::FireEnded);
 		}
 		if (IA_Reload) EIC->BindAction(IA_Reload, ETriggerEvent::Started, this, &ASmashCharacter::ReloadPressed);
+		if (IA_Use) EIC->BindAction(IA_Use, ETriggerEvent::Started, this, &ASmashCharacter::PressItemKey);
 	}
 
 	// 구형 입력 방식을 사용한 더블탭 대쉬 키 바인딩
@@ -410,6 +413,8 @@ void ASmashCharacter::ApplyCC(const FSmashCCData& CC, float DamageAmount)
 
 }
 
+
+
 /* --------------------------------------------------------------------------
  * 피격 효과 및 cc
  * -------------------------------------------------------------------------- */
@@ -433,6 +438,44 @@ float ASmashCharacter::TakeDamage(float DamageAmount, FDamageEvent const& Damage
 	UE_LOG(LogTemp, Warning, TEXT("=== Hit! Damage: %f, Total: %f ==="), ActualDamage, DamagePercent);
 
 	return ActualDamage;
+}
+/* --------------------------------------------------------------------------
+ * 아이템
+ * -------------------------------------------------------------------------- */
+void ASmashCharacter::AcquireItem(ASmashItem* NewItem)
+{	
+	// 아이템을 이미 가지고있으면 아이템 못먹음
+	if (CurrentItem != nullptr)return;
+
+	UE_LOG(LogTemp, Warning, TEXT("아이템 획득 %s"), *NewItem->GetName());
+	if (NewItem->ParentSpawner)
+	{
+		NewItem->ParentSpawner->OnItemTaken();
+	}
+
+	//슬롯에 저장
+	CurrentItem = NewItem;
+	//맵에서 안보이게 숨기고 충돌끄기
+	NewItem->SetActorHiddenInGame(true);
+	NewItem->SetActorEnableCollision(false);
+	NewItem->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetIncludingScale, TEXT("ItemSocket"));
+	if (UPrimitiveComponent* Root = Cast<UPrimitiveComponent>(NewItem->GetRootComponent()))
+	{
+		Root->SetSimulatePhysics(false);
+	}
+	NewItem->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetIncludingScale, TEXT("ItemSocket"));
+}
+
+void ASmashCharacter::PressItemKey()
+{
+	//아이템이 없으면 일단 무시
+	if (CurrentItem == nullptr) return;
+	//아이템 사용
+	CurrentItem->Use(this);
+	//사용 했으니깐 없어짐
+	CurrentItem->Destroy();
+	CurrentItem = nullptr;
+	UE_LOG(LogTemp, Warning, TEXT("아이템 사용 완료 및 소멸!"));
 }
 
 

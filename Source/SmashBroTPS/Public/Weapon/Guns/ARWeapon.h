@@ -38,6 +38,8 @@ protected:
 	//총알클래스 넣을곳
 	UPROPERTY(EditAnywhere, Category = "Weapon Stats")
 	TSubclassOf<class ASmashProjectile> ProjectileClass;
+	UPROPERTY(EditAnywhere, Category = "Effects")
+	TSubclassOf<class UCameraShakeBase> FireShakeClass;
 protected:
 	bool bUseFirstSocket = true; // 이번에 쏠 총구가 1번인가 아닌가 (1번이면 트루 , 2번이면 폴스)
 };

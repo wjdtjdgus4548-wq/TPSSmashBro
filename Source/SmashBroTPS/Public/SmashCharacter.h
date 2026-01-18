@@ -7,6 +7,7 @@
 #include "Combat/SmashCCData.h"
 #include "Camera/CameraShakeBase.h"
 #include "Components/WidgetComponent.h"
+
 #include "SmashCharacter.generated.h"
 
 class UCameraComponent;
@@ -94,7 +95,14 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UI")
 	TObjectPtr<UWidgetComponent> OverheadWidget;
 	
-
+// 아이템 사용부 
+public:
+	UPROPERTY(VisibleAnywhere, Category = "Item Slot")
+	class ASmashItem* CurrentItem;
+	//아이템 획득
+	void AcquireItem(class ASmashItem* NewItem);
+	//아이템 사용함수
+	void PressItemKey();
 protected:
 	/* --- 컴포넌트 및 에셋 --- */
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
@@ -114,6 +122,8 @@ protected:
 	TObjectPtr<UInputAction> IA_Fire;
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> IA_Reload;
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> IA_Use;
 
 	UPROPERTY(EditAnywhere, Category = "Input")
 	float LookSensitivity = 1.0f;

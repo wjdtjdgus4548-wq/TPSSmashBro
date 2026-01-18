@@ -5,6 +5,7 @@
 #include "Weapon/Bullet/SmashProjectile.h"
 #include "SmashCharacter.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetMathLibrary.h"
 #include "DrawDebugHelpers.h"
 
 // Sets default values
@@ -53,13 +54,19 @@ void AARWeapon::Fire()
 	bUseFirstSocket = !bUseFirstSocket; // 번갈아 쏘기
 
 	FVector MuzzleLoc = WeaponMesh->GetSocketLocation(CurrentSocketName);
-
+	DrawDebugSphere(GetWorld(), MuzzleLoc, 10.0f, 8, FColor::Green, false, 1.0f);
 	// 목표 지점 계산 (화면 중앙이 어디를 보고 있나?)
+
 	FVector CameraLoc;
 	FRotator CameraRot;
 	WeaponOwnerCharacter->GetController()->GetPlayerViewPoint(CameraLoc, CameraRot);
-	FVector TraceEnd = CameraLoc + (CameraRot.Vector() * 20000.f); // 아주 멀리
 
+	FVector ActorLoc = WeaponOwnerCharacter->GetActorLocation();
+	FVector CameraForward = CameraRot.Vector();
+	
+	
+	FVector TraceStart = ActorLoc + (CameraForward * 200.0f);
+	FVector TraceEnd = TraceStart + (CameraForward * 20000.f); // 아주 멀리
 	FVector HitTarget = TraceEnd; // 허공이면 여기로
 
 	// 화면 중앙으로 레이저 한 번 쏴서 어디 닿나 봄 (조준 보정용)
@@ -68,49 +75,58 @@ void AARWeapon::Fire()
 	Params.AddIgnoredActor(this);
 	Params.AddIgnoredActor(WeaponOwnerCharacter);
 
-	bool bHit = GetWorld()->LineTraceSingleByChannel(HitResult, CameraLoc, TraceEnd, ECC_Visibility, Params);
-	if (bHit)
+	if (GetWorld()->LineTraceSingleByChannel(HitResult, TraceStart, TraceEnd, ECC_Visibility, Params))
 	{
-		HitTarget = HitResult.ImpactPoint;
-	}
+	
+		// 맞은 곳이 총구보다 더 가깝다면?
+		float DistanceToHit = (HitResult.ImpactPoint - CameraLoc).Size();
+		float DistanceToMuzzle = (MuzzleLoc - CameraLoc).Size();
 
-	// 발사 각도 계산 (총구 -> 목표 지점)
-	// 이렇게 해야 총알이 크로스헤어로 정확히 날아감
-	FRotator LaunchRotation = (HitTarget - MuzzleLoc).Rotation();
-	//디버그용 나중에 지우기
-	if (!ProjectileClass)
-	{
-		UE_LOG(LogTemp, Error, TEXT("야!!! ProjectileClass가 비었어! 블루프린트 확인해!"));
-		return;
-	}
+		float DistanceFromActor = (HitResult.ImpactPoint - WeaponOwnerCharacter->GetActorLocation()).Size();
 
-	// 총알 소환! 
-	if (ProjectileClass)
-	{
-		FActorSpawnParameters SpawnParams;
-		SpawnParams.Owner = WeaponOwnerCharacter; // 주인 설정 (중요: 그래야 팀킬 방지나 점수 계산 됨)
-		SpawnParams.Instigator = WeaponOwnerCharacter;
 
-		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-		ASmashProjectile* SpawnedProjectile = GetWorld()->SpawnActor<ASmashProjectile>(
-			ProjectileClass,
-			MuzzleLoc,
-			LaunchRotation,
-			SpawnParams
-		);
-		if (SpawnedProjectile)
+		if (DistanceToHit < DistanceToMuzzle|| DistanceFromActor < 250.0f)
 		{
-			UE_LOG(LogTemp, Warning, TEXT("총알 소환 성공! 위치: %s"), *MuzzleLoc.ToString());
+			// "이건 내 등 뒤에 있는 거다. 무시하고 정면으로 쏴라."
+			HitTarget = TraceEnd;
 		}
 		else
 		{
-			UE_LOG(LogTemp, Error, TEXT("총알 소환 실패... (뭔가 막고 있나?)"));
+			// 내 총구보다 멀리 있는 정당한 타겟임!
+			HitTarget = HitResult.ImpactPoint;
 		}
 	}
+
+	//  발사 각도 계산 (가장 정확한 함수)
+	FRotator LaunchRotation = UKismetMathLibrary::FindLookAtRotation(MuzzleLoc, HitTarget);
+
+	// 이제 초록선이 깔끔하게 정면으로 뻗는지 확인!
+	DrawDebugLine(GetWorld(), MuzzleLoc, HitTarget, FColor::Green, false, 1.0f, 0, 1.0f);
+
+	// 4. 총알 소환
+	if (ProjectileClass)
+	{
+		FActorSpawnParameters SpawnParams;
+		SpawnParams.Owner = WeaponOwnerCharacter;
+		SpawnParams.Instigator = WeaponOwnerCharacter;
+		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+		GetWorld()->SpawnActor<ASmashProjectile>(ProjectileClass, MuzzleLoc, LaunchRotation, SpawnParams);
+	}
+
+	// 5. 이펙트 및 에임 쉐이크
 	if (MuzzleFlash && WeaponMesh)
 	{
 		UGameplayStatics::SpawnEmitterAttached(MuzzleFlash, WeaponMesh, CurrentSocketName);
 	}
+
+	if (FireShakeClass)
+	{
+		if (APlayerController* PC = Cast<APlayerController>(WeaponOwnerCharacter->GetController()))
+		{
+			PC->ClientStartCameraShake(FireShakeClass);
+		}
+	}
+
 	CurrentAmmo--;
 }
